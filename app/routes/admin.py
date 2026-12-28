@@ -1,75 +1,12 @@
-import csv
 import os
 from urllib.parse import quote_plus, urlparse
 from fastapi import APIRouter, Header, HTTPException, Depends
 from app.database import get_db
 from app.core.deps import get_current_admin
-from datetime import date
 from app.schemas import OpportunityBatchInSchema
 
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CSV_PATH = os.getenv("OPPORTUNITY_CSV_PATH", os.path.join(BASE_DIR, "db", "opportunity.csv"))
-CSV_HEADERS = [
-    "opportunity_id",
-    "company_name",
-    "title",
-    "employment_type",
-    "experience_level",
-    "skills_required",
-    "department",
-    "category",
-    "location",
-    "workplace_type",
-    "posted_on",
-    "career_page_url",
-    "apply_url",
-    "job_description",
-]
-
-
-def _ensure_opportunity_columns(conn):
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = current_schema() AND table_name = ?
-        """,
-        ("opportunities",),
-    )
-    existing = {row["column_name"] for row in cursor.fetchall()}
-
-    required_columns = {
-        "career_page_url": "TEXT DEFAULT ''",
-        "apply_url": "TEXT DEFAULT ''",
-        "job_description": "TEXT DEFAULT ''",
-    }
-
-    for col_name, col_type in required_columns.items():
-        if col_name not in existing:
-            cursor.execute(f"ALTER TABLE opportunities ADD COLUMN {col_name} {col_type}")
-
-    conn.commit()
-
-
-def _ensure_ingestion_log_table(conn):
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS ingestion_logs(
-            ingestion_log_id SERIAL PRIMARY KEY,
-            status TEXT NOT NULL,
-            received_count INTEGER NOT NULL DEFAULT 0,
-            inserted_count INTEGER NOT NULL DEFAULT 0,
-            updated_count INTEGER NOT NULL DEFAULT 0,
-            error_message TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
-    conn.commit()
 
 
 def _record_ingestion_log(
@@ -80,7 +17,6 @@ def _record_ingestion_log(
     updated_count: int = 0,
     error_message: str = "",
 ):
-    _ensure_ingestion_log_table(conn)
     cursor = conn.cursor()
     cursor.execute(
         """
@@ -101,7 +37,6 @@ def _record_ingestion_log(
             (error_message or "")[:500],
         ),
     )
-    conn.commit()
 
 
 def _record_ingestion_failure_without_blocking(received_count: int, error_message: str):
@@ -114,44 +49,12 @@ def _record_ingestion_failure_without_blocking(received_count: int, error_messag
             received_count=received_count,
             error_message=error_message,
         )
+        conn.commit()
     except Exception:
         pass
     finally:
         if conn:
             conn.close()
-
-
-def _sync_opportunity_csv(conn):
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT
-            opportunity_id,
-            company_name,
-            title,
-            employment_type,
-            experience_level,
-            skills_required,
-            department,
-            category,
-            location,
-            workplace_type,
-            posted_on,
-            career_page_url,
-            apply_url,
-            job_description
-        FROM opportunities
-        ORDER BY opportunity_id
-        """
-    )
-    rows = cursor.fetchall()
-
-    os.makedirs(os.path.dirname(CSV_PATH), exist_ok=True)
-    with open(CSV_PATH, "w", newline="", encoding="utf-8") as csv_file:
-        writer = csv.writer(csv_file)
-        writer.writerow(CSV_HEADERS)
-        for row in rows:
-            writer.writerow([row[key] for key in CSV_HEADERS])
 
 
 def _domain_root_from_url(url: str) -> str:
@@ -292,7 +195,6 @@ def recent_users(limit: int | None=None, admin_id: int = Depends(get_current_adm
 def get_ingestion_logs(limit: int = 10, admin_id: int = Depends(get_current_admin)):
     limit = min(max(limit, 1), 50)
     conn = get_db()
-    _ensure_ingestion_log_table(conn)
     cursor = conn.cursor()
 
     cursor.execute(
@@ -344,14 +246,14 @@ def ingest_opportunities(
         raise HTTPException(status_code=401, detail="Invalid ingestion key")
 
     conn = get_db()
-    _ensure_opportunity_columns(conn)
-    _ensure_ingestion_log_table(conn)
-    cursor = conn.cursor()
-
     inserted = 0
     updated = 0
 
     try:
+        cursor = conn.cursor()
+        # A timed-out client can retry before the first request exits. Serialize
+        # ingestion transactions so concurrent retries cannot insert duplicates.
+        cursor.execute("SELECT pg_advisory_xact_lock(84921, 1)")
         for job in payload.opportunities:
             career_page_url = (job.career_page_url or "").strip()
             apply_url = (job.apply_url or "").strip()
@@ -378,7 +280,7 @@ def ingest_opportunities(
                 WHERE lower(company_name) = lower(?)
                   AND lower(title) = lower(?)
                   AND lower(location) = lower(?)
-                  AND date(posted_on) = date(?)
+                  AND posted_on = CAST(? AS DATE)
                 LIMIT 1
                 """,
                 (job.company_name, job.title, job.location, job.posted_on),
@@ -453,8 +355,7 @@ def ingest_opportunities(
                 )
                 inserted += 1
 
-        conn.commit()
-        _sync_opportunity_csv(conn)
+        # Commit the batch and its success log together; PostgreSQL is authoritative.
         _record_ingestion_log(
             conn,
             status="success",
@@ -462,24 +363,19 @@ def ingest_opportunities(
             inserted_count=inserted,
             updated_count=updated,
         )
+        conn.commit()
     except Exception as exc:
         conn.rollback()
-        _record_ingestion_log(
-            conn,
-            status="failed",
-            received_count=len(payload.opportunities),
-            inserted_count=inserted,
-            updated_count=updated,
-            error_message=str(exc),
+        _record_ingestion_failure_without_blocking(
+            len(payload.opportunities), str(exc)
         )
+        raise HTTPException(status_code=500, detail="Opportunity ingestion failed") from exc
+    finally:
         conn.close()
-        raise HTTPException(status_code=500, detail="Opportunity ingestion failed")
-
-    conn.close()
 
     return {
         "received": len(payload.opportunities),
         "inserted": inserted,
         "updated": updated,
-        "csv_path": CSV_PATH,
+        "csv_path": None,  # Legacy response field; exports run separately.
     }

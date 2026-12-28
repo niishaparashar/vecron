@@ -115,6 +115,12 @@ def create_tables():
     "job_description": "TEXT DEFAULT ''",
  })
 
+ # Match the existing case-insensitive ingestion lookup without full scans.
+ cursor.execute("""
+    CREATE INDEX IF NOT EXISTS opportunities_ingestion_lookup_idx
+    ON opportunities (lower(company_name), lower(title), lower(location), posted_on)
+ """)
+
  admin_email = os.getenv("ADMIN_EMAIL", "vecr0n.adm1n@gmail.com").strip().lower()
  cursor.execute(
     "UPDATE users SET is_admin = 1 WHERE LOWER(email) = %s",

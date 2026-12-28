@@ -3,7 +3,6 @@ Fetch jobs, normalize them, and push them to VECRON.
 Runs on a schedule via GitHub Actions.
 """
 import os
-import sys
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -18,6 +17,8 @@ VECRON_URL = "https://vecron.onrender.com/admin/opportunities/ingest"
 INGESTION_KEY = os.environ["VECRON_INGESTION_KEY"]  # set as a GitHub Actions secret
 PUSH_TIMEOUT_SECONDS = 120
 MAX_PUSH_ATTEMPTS = 3
+PUSH_BATCH_SIZE = 50
+RETRYABLE_STATUS = {502, 503, 504}
 
 
 def as_text(value, fallback="Unknown"):
@@ -239,31 +240,38 @@ def main():
     if not opportunities:
         raise RuntimeError("All job sources failed or returned no usable jobs")
 
-    push_resp = None
-    for attempt in range(1, MAX_PUSH_ATTEMPTS + 1):
-        try:
-            push_resp = requests.post(
-                VECRON_URL,
-                json={"opportunities": opportunities},
-                headers={
-                    "X-Ingestion-Key": INGESTION_KEY,
-                    "Content-Type": "application/json",
-                },
-                timeout=PUSH_TIMEOUT_SECONDS,
-            )
-            break
-        except requests.exceptions.Timeout:
-            if attempt == MAX_PUSH_ATTEMPTS:
-                raise
-            wait_seconds = attempt * 5
-            print(f"Push attempt {attempt} timed out after {PUSH_TIMEOUT_SECONDS}s. Retrying in {wait_seconds}s...")
-            time.sleep(wait_seconds)
+    push_opportunities(opportunities)
 
-    print(f"Push status: {push_resp.status_code}")
-    print(push_resp.text[:1000])
 
-    if push_resp.status_code >= 400:
-        sys.exit(1)
+def push_opportunities(opportunities, batch_size=PUSH_BATCH_SIZE):
+    """Send small batches sequentially to bound request memory and database work."""
+    total = len(opportunities)
+    for offset in range(0, total, batch_size):
+        batch = opportunities[offset:offset + batch_size]
+        for attempt in range(1, MAX_PUSH_ATTEMPTS + 1):
+            try:
+                response = requests.post(
+                    VECRON_URL,
+                    json={"opportunities": batch},
+                    headers={
+                        "X-Ingestion-Key": INGESTION_KEY,
+                        "Content-Type": "application/json",
+                    },
+                    timeout=PUSH_TIMEOUT_SECONDS,
+                )
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+                if attempt == MAX_PUSH_ATTEMPTS:
+                    raise
+            else:
+                if response.status_code not in RETRYABLE_STATUS or attempt == MAX_PUSH_ATTEMPTS:
+                    if not 200 <= response.status_code < 300:
+                        print(f"Batch {offset + 1}-{offset + len(batch)} failed: {response.status_code}")
+                        response.raise_for_status()
+                        raise RuntimeError("Unexpected ingestion response")
+                    print(f"Batch {offset + 1}-{offset + len(batch)} of {total}: {response.status_code}")
+                    break
+            # Retry only transient failures; the backend updates matching existing jobs.
+            time.sleep(attempt * 5)
 
 
 if __name__ == "__main__":
