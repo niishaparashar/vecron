@@ -433,6 +433,24 @@ The [GitHub Actions workflow](.github/workflows/sync-jobs.yml) runs every 24 hou
 
 The ingest route is `POST /admin/opportunities/ingest` and is protected by the `X-Ingestion-Key` header.
 
+The sync submits jobs in sequential batches of 50, retrying transient gateway
+errors and timeouts. PostgreSQL is the source of truth; the ingestion endpoint
+does not regenerate the entire CSV on every request. Each successful batch and
+its ingestion log commit together. If a batch fails, the workflow fails and
+reports the affected batch; the next run safely updates already-matching jobs.
+
+For a CSV snapshot, run this separately with the intended database configured
+(do not run it in the web service's ingestion request):
+
+```bash
+python scripts/export_opportunities.py /path/to/opportunities-export.csv
+```
+
+The export uses PostgreSQL COPY to stream rows to disk instead of holding the
+full dataset in Python memory. The legacy ingestion response's `csv_path` is
+now null.
+
+
 ### Render Deployment
 
 For production on Render:
