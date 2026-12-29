@@ -397,3 +397,16 @@ body {
   border-color: #4285f4;
   box-shadow: 0 0 15px rgba(66, 133, 244, 0.25);
 }
+
+/* Sanitized rich job descriptions: readable headings, lists and paragraphs. */
+#job-detail-description { overflow-wrap: anywhere; }
+#job-detail-description p, #job-detail-description blockquote { margin: 0 0 .85em; }
+#job-detail-description h1, #job-detail-description h2, #job-detail-description h3,
+#job-detail-description h4, #job-detail-description h5, #job-detail-description h6 {
+  font-size: 1.12em; margin: 1.1em 0 .45em; line-height: 1.35; color: #f3f4f6;
+}
+#job-detail-description ul, #job-detail-description ol { margin: .5em 0 1em; padding-left: 1.6em; }
+#job-detail-description li { margin-bottom: .35em; }
+#job-detail-description a[href] { color: #6ee7b7; text-decoration: underline; }
+#job-detail-description .job-description-plain { white-space: pre-wrap; }
+#job-detail-description pre { white-space: pre-wrap; }

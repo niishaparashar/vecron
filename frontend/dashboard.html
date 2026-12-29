@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Vekron | Dashboard</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261229-2">
   <style>
     body { 
       background: #0f1419; 
@@ -493,7 +493,7 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261115"></script>
+  <script src="script.js?v=20261229-2"></script>
 
   <script>
     // Profile Dropdown Functions
@@ -619,8 +619,7 @@
    
     document.addEventListener("DOMContentLoaded", () => {
       setProfileInitials();
-      loadRecommendations();
-      applySavedButtonStates();
+      loadRecommendations().then(applySavedButtonStates);
       updateHeader();  
     });
   </script>

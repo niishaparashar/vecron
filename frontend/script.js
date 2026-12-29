@@ -114,45 +114,68 @@ function hideCenterLoader() {
 }
 
 function sanitizeJobDescription(value) {
-  const rawDescription = String(value || "").trim();
-  if (!rawDescription) return "No detailed description provided for this role yet.";
+  let raw = String(value || "").trim();
+  if (!raw) return "No detailed description provided for this role yet.";
 
-  const allowedTags = new Set([
-    "A", "B", "BR", "CODE", "EM", "H2", "H3", "H4", "I", "LI", "OL", "P",
-    "PRE", "STRONG", "UL",
+  // Some providers wrap HTML as entity-encoded text, sometimes twice. Decode
+  // only recognisable encoded markup, in an inert textarea, never in the page.
+  const encodedTag = /&(?:amp;){0,2}(?:lt|#0*60|#x0*3c);\/?(?:div|p|h[1-6]|ul|ol|li|br|strong|b|em|i|a|span)\b/i;
+  for (let pass = 0; pass < 3 && encodedTag.test(raw); pass++) {
+    const decoder = document.createElement("textarea");
+    decoder.innerHTML = raw;
+    const decoded = decoder.value;
+    if (decoded === raw) break;
+    raw = decoded;
+  }
+
+  const allowed = new Set([
+    "A", "B", "BR", "BLOCKQUOTE", "CODE", "DD", "DIV", "DL", "DT", "EM",
+    "H1", "H2", "H3", "H4", "H5", "H6", "HR", "I", "LI", "OL", "P", "PRE",
+    "SPAN", "STRONG", "U", "UL", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH",
   ]);
-  const parser = new DOMParser();
-  const source = parser.parseFromString(rawDescription, "text/html").body;
+  const discard = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "SVG",
+    "MATH", "LINK", "META", "BASE", "FORM", "INPUT", "BUTTON", "IMG", "VIDEO", "AUDIO", "TEMPLATE"]);
+  // Template content stays inert: never insert untrusted parsed nodes directly.
+  const source = document.createElement("template");
+  source.innerHTML = raw;
   const output = document.createDocumentFragment();
 
-  function appendSafe(node, parent) {
+  function appendSafe(node, parent, depth = 0) {
+    if (depth > 80) return;
     if (node.nodeType === Node.TEXT_NODE) {
       parent.appendChild(document.createTextNode(node.textContent || ""));
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-    const element = node;
-    const tagName = element.tagName.toUpperCase();
-    if (!allowedTags.has(tagName)) {
-      element.childNodes.forEach(child => appendSafe(child, parent));
+    const tag = node.tagName.toUpperCase();
+    if (discard.has(tag) || node.namespaceURI !== "http://www.w3.org/1999/xhtml") return;
+    if (!allowed.has(tag)) {
+      node.childNodes.forEach(child => appendSafe(child, parent, depth + 1));
       return;
     }
-
-    const safeElement = document.createElement(tagName.toLowerCase());
-    if (tagName === "A") {
-      const href = element.getAttribute("href") || "";
-      if (/^https?:\/\//i.test(href)) {
-        safeElement.href = href;
-        safeElement.target = "_blank";
-        safeElement.rel = "noopener noreferrer";
-      }
+    const safe = document.createElement(tag.toLowerCase());
+    if (tag === "A") {
+      try {
+        const url = new URL(node.getAttribute("href"));
+        if (url.protocol === "http:" || url.protocol === "https:") {
+          safe.href = url.href;
+          safe.target = "_blank";
+          safe.rel = "noopener noreferrer";
+        }
+      } catch (_) { /* Unsafe or missing URL: preserve link text only. */ }
     }
-    element.childNodes.forEach(child => appendSafe(child, safeElement));
-    parent.appendChild(safeElement);
+    node.childNodes.forEach(child => appendSafe(child, safe, depth + 1));
+    parent.appendChild(safe);
   }
 
-  source.childNodes.forEach(node => appendSafe(node, output));
+  source.content.childNodes.forEach(node => appendSafe(node, output));
+  if (!output.textContent.trim()) return "No detailed description provided for this role yet.";
+  if (!output.querySelector("p,div,ul,ol,h1,h2,h3,h4,br,table")) {
+    const text = document.createElement("div");
+    text.className = "job-description-plain";
+    text.append(output);
+    return text;
+  }
   return output;
 }
 
@@ -164,8 +187,8 @@ function ensureOpportunityModal() {
   modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2000;align-items:center;justify-content:center;padding:20px;";
 
   modal.innerHTML = `
-    <div style="width:min(840px, 96vw);max-height:92vh;overflow:auto;background:#111827;border:1px solid #2a3142;border-radius:14px;padding:24px;position:relative;">
-      <button id="job-detail-close" style="position:absolute;top:14px;right:14px;background:transparent;color:#9ca3af;border:none;font-size:24px;cursor:pointer;">x</button>
+    <div class="job-detail-dialog" style="width:min(840px, 96vw);max-height:92vh;overflow:auto;background:#111827;border:1px solid #2a3142;border-radius:14px;padding:24px;position:relative;">
+      <button id="job-detail-close" aria-label="Close job details" style="position:sticky;top:0;float:right;margin-left:12px;background:transparent;color:#9ca3af;border:none;font-size:24px;cursor:pointer;">x</button>
       <h2 id="job-detail-title" style="margin:0 0 8px 0;color:#f3f4f6;"></h2>
       <div id="job-detail-company" style="color:#10b981;font-weight:600;margin-bottom:14px;"></div>
       <div id="job-detail-meta" style="color:#9ca3af;font-size:14px;margin-bottom:16px;"></div>
@@ -225,9 +248,9 @@ async function openJobDetails(opportunityId) {
     const applyUrl = details.apply_url || details.career_page_url || "#";
     const saveButton = document.getElementById("job-detail-save");
     saveButton.dataset.opportunityId = String(opportunityId);
-    saveButton.textContent = "Save";
-    saveButton.classList.remove("saved");
-    saveButton.disabled = false;
+    saveButton.dataset.saveJob = String(opportunityId);
+    paintSaveButtons(opportunityId);
+    if (!savedStatesLoaded) applySavedButtonStates();
 
     const careerLink = document.getElementById("job-detail-career");
     if (careerUrl) {
@@ -246,7 +269,9 @@ async function openJobDetails(opportunityId) {
     saveButton.onclick = () => saveJob(opportunityId);
     document.getElementById("job-detail-apply").onclick = () => applyForJob(opportunityId, applyUrl);
 
-    document.getElementById("job-detail-modal").style.display = "flex";
+    const modal = document.getElementById("job-detail-modal");
+    modal.querySelector(".job-detail-dialog").scrollTop = 0;
+    modal.style.display = "flex";
     await logInteraction(opportunityId, "view");
   } catch (error) {
     console.error(error);
@@ -254,78 +279,148 @@ async function openJobDetails(opportunityId) {
   }
 }
 
-async function saveJob(opportunityId) {
-  const ok = await logInteraction(opportunityId, "save");
-  if (!ok) return;
-  setSaveButtonState(opportunityId);
-  if (window.location.pathname.endsWith("/saved.html") || window.location.pathname.endsWith("saved.html")) {
-    await loadSavedJobs();
-  }
+let savedJobIds = new Set();
+let savedStatesLoaded = false;
+let savedRefresh = null;
+const pendingSaves = new Set();
+let savedRevision = 0;
+
+function paintSaveButton(button) {
+  const id = button.dataset.saveJob;
+  const saved = savedJobIds.has(id);
+  button.textContent = saved ? "Saved" : "Save";
+  button.classList.toggle("saved", saved);
+  button.setAttribute("aria-pressed", String(saved));
+  button.title = saved ? "Click to remove from saved jobs" : "Save this job";
+  button.disabled = pendingSaves.has(id);
 }
 
-function setSaveButtonState(opportunityId) {
-  document.querySelectorAll(`[data-save-job="${opportunityId}"]`).forEach(button => {
-    button.textContent = "Saved";
-    button.classList.add("saved");
-    button.disabled = true;
+function paintSaveButtons(opportunityId) {
+  const id = String(opportunityId);
+  document.querySelectorAll("[data-save-job]").forEach(button => {
+    if (button.dataset.saveJob === id) paintSaveButton(button);
   });
-  const detailButton = document.getElementById("job-detail-save");
-  if (detailButton && detailButton.dataset.opportunityId === String(opportunityId)) {
-    detailButton.textContent = "Saved";
-    detailButton.classList.add("saved");
-    detailButton.disabled = true;
+}
+
+function paintAllSaveButtons() {
+  document.querySelectorAll("[data-save-job]").forEach(paintSaveButton);
+}
+
+async function fetchSavedState() {
+  if (savedRefresh) return savedRefresh;
+  const revision = savedRevision;
+  savedRefresh = apiFetch("/interactions/saved").then(data => {
+    if (revision === savedRevision) {
+      savedJobIds = new Set((data.saved_jobs || []).map(job => String(job.opportunity_id)));
+      savedStatesLoaded = true;
+      paintAllSaveButtons();
+    }
+    return data;
+  }).finally(() => { savedRefresh = null; });
+  return savedRefresh;
+}
+
+async function saveJob(opportunityId) {
+  const id = String(opportunityId);
+  if (pendingSaves.has(id)) return;
+  if (!savedStatesLoaded) {
+    try { await fetchSavedState(); }
+    catch (_) { showError("Could not check saved jobs. Please try again."); return; }
+  }
+  if (pendingSaves.has(id)) return;
+  const shouldSave = !savedJobIds.has(id);
+  pendingSaves.add(id);
+  paintSaveButtons(id);
+  try {
+    const result = await apiFetch("/interactions/saved/" + encodeURIComponent(id), {
+      method: "PUT", body: JSON.stringify({saved: shouldSave})
+    });
+    if (typeof result.saved !== "boolean") throw new Error("Invalid save response");
+    savedRevision++;
+    if (result.saved) savedJobIds.add(id); else savedJobIds.delete(id);
+    const container = document.getElementById("saved-jobs");
+    if (container) {
+      if (!result.saved) {
+        const card = Array.from(container.querySelectorAll(".job-card")).find(el => el.dataset.opportunityId === id);
+        if (card) card.remove();
+        if (!container.querySelector(".job-card")) {
+          const empty = document.createElement("p");
+          empty.className = "empty-state";
+          empty.textContent = "You have not saved any jobs yet.";
+          container.replaceChildren(empty);
+        }
+      } else {
+        if (savedRefresh) await savedRefresh.catch(() => {});
+        await loadSavedJobs();
+      }
+    }
+  } catch (error) {
+    console.error("Save change failed:", error);
+    showError("Could not update saved job. Please try again.");
+  } finally {
+    pendingSaves.delete(id);
+    paintSaveButtons(id);
   }
 }
 
 async function applySavedButtonStates() {
-  try {
-    const data = await apiFetch("/interactions/saved");
-    (data.saved_jobs || []).forEach(job => setSaveButtonState(job.opportunity_id));
-  } catch (error) {
-    console.error("Saved button state error:", error);
-  }
+  try { await fetchSavedState(); }
+  catch (error) { console.error("Saved button state error:", error); }
+  paintAllSaveButtons();
 }
 
 async function loadSavedJobs() {
   const container = document.getElementById("saved-jobs");
   if (!container) return;
-
   try {
-    const data = await apiFetch("/interactions/saved");
+    const data = await fetchSavedState();
     const jobs = data.saved_jobs || [];
-    container.innerHTML = jobs.length
-      ? jobs.map(job => renderJobCard(job, true)).join("")
-      : '<p class="empty-state">You have not saved any jobs yet.</p>';
-    jobs.forEach(job => setSaveButtonState(job.opportunity_id));
+    container.replaceChildren(...jobs.filter(job => savedJobIds.has(String(job.opportunity_id))).map(renderJobCard));
+    if (!container.childElementCount) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "You have not saved any jobs yet.";
+      container.appendChild(empty);
+    }
+    paintAllSaveButtons();
   } catch (error) {
     console.error("Saved jobs error:", error);
-    container.innerHTML = '<p class="empty-state">Unable to load saved jobs.</p>';
-  } finally {
-    hideCenterLoader();
-  }
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Unable to load saved jobs.";
+    container.replaceChildren(empty);
+  } finally { hideCenterLoader(); }
 }
 
-function renderJobCard(job, saved = false) {
-  const saveLabel = saved ? "Saved" : "Save";
-  const saveClass = saved ? " saved" : "";
-  return `
-    <div class="job-card">
-      <div class="job-title">${job.title}</div>
-      <div class="company">${job.company_name}</div>
-      <div class="meta">
-        <span>📍 ${job.location || "Remote"}</span>
-        <span>🎓 ${job.experience_level || "Any"}</span>
-      </div>
-      <div class="tags">
-        ${(job.skills_required || "").split(",").slice(0, 5).map(skill => `<span class="tag">${skill.trim()}</span>`).join("")}
-      </div>
-      <div class="actions">
-        <button class="action-btn view-btn" onclick="openJobDetails(${job.opportunity_id})">View Details</button>
-        <button class="action-btn save-btn${saveClass}" data-save-job="${job.opportunity_id}" onclick="saveJob(${job.opportunity_id})" ${saved ? "disabled" : ""}>${saveLabel}</button>
-        <button class="action-btn apply-btn" onclick="applyForJob(${job.opportunity_id}, '${job.apply_url || job.career_page_url || ""}')">Apply</button>
-      </div>
-    </div>
-  `;
+function renderJobCard(job) {
+  const id = String(job.opportunity_id);
+  const el = (tag, cls, value) => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.textContent = value || "";
+    return node;
+  };
+  const card = el("div", "job-card", "");
+  card.dataset.opportunityId = id;
+  card.append(el("div", "job-title", job.title), el("div", "company", job.company_name));
+  const meta = el("div", "meta", "");
+  meta.append(el("span", "", "📍 " + (job.location || "Remote")), el("span", "", "🎓 " + (job.experience_level || "Any")));
+  card.appendChild(meta);
+  const tags = el("div", "tags", "");
+  (job.skills_required || "").split(",").slice(0,5).filter(s => s.trim()).forEach(skill => tags.appendChild(el("span", "tag", skill.trim())));
+  card.appendChild(tags);
+  const actions = el("div", "actions", "");
+  [["View Details", "view-btn", () => openJobDetails(id)],
+   ["Saved", "save-btn saved", () => saveJob(id)],
+   ["Apply", "apply-btn", () => applyForJob(id)]].forEach(([label, cls, handler]) => {
+    const button = el("button", "action-btn " + cls, label);
+    button.type = "button";
+    if (cls.includes("save-btn")) button.dataset.saveJob = id;
+    button.addEventListener("click", handler);
+    actions.appendChild(button);
+  });
+  card.appendChild(actions);
+  return card;
 }
 
 async function applyForJob(opportunityId, url) {
@@ -673,7 +768,7 @@ async function loadRecommendations() {
           </button>
 
           <button class="action-btn save-btn"
-            onclick="saveJob(${job.opportunity_id})">
+            data-save-job="${job.opportunity_id}" onclick="saveJob(${job.opportunity_id})">
             Save
           </button>
 
@@ -687,6 +782,7 @@ async function loadRecommendations() {
       container.appendChild(card);
 
     });
+    await applySavedButtonStates();
 
   } catch (err) {
     console.error("Recommendation error:", err);

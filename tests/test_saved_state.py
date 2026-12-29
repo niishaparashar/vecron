@@ -25,7 +25,7 @@ class SavedStateTests(unittest.TestCase):
             conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
         try:
             url = make_conninfo(TEST_DB, options=f"-csearch_path={schema}")
-            with patch.dict(os.environ, {"DATABASE_URL": url}):
+            with patch.dict(os.environ, {"DATABASE_URL": url, "JWT_SECRET_KEY": "test-secret-" + "X" * 48}):
                 create_tables()
                 with psycopg.connect(url) as conn:
                     conn.execute("""
@@ -44,7 +44,7 @@ class SavedStateTests(unittest.TestCase):
                 app = FastAPI()
                 app.include_router(router)
                 def headers(user):
-                    return {"Authorization": "Bearer " + create_access_token({"sub": str(user)})}
+                    return {"Authorization": "Bearer " + create_access_token({"sub": str(user), "version": 0})}
                 def put(user, opportunity_id, saved):
                     with TestClient(app) as client:
                         response = client.put(f"/interactions/saved/{opportunity_id}",

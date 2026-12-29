@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vekron | Explore Opportunities</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261229-2">
   <style>
     body { 
       background: #0f1419; 
@@ -216,7 +216,12 @@
       box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
     }
     .explore-status { margin: 0 60px 20px; color: #a1a9bd; line-height: 1.5; }
-    .explore-pagination { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px; margin: 0 20px 40px; }
+    .explore-pagination { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 20px 32px; }
+    .explore-controls { justify-content: space-between; background: #1a1f2e; border: 1px solid #2a3142; padding: 14px 18px; border-radius: 12px; }
+    .explore-controls label { display: inline-flex; gap: 8px; align-items: center; color: #b7c0d3; font-size: 14px; }
+    .explore-controls input, .explore-controls select { color: #e4e6eb; background: #0f1419; border: 1px solid #374151; border-radius: 8px; padding: 8px; max-width: 90px; }
+    .explore-control-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    @media(max-width: 600px) { .explore-controls { margin: 12px 0 20px; } }
     .explore-pagination[hidden] { display: none; }
     .explore-pagination button { color: #e4e6eb; background: #2a3142; }
     .explore-pagination button:disabled { opacity: .45; cursor: not-allowed; }
@@ -271,6 +276,16 @@
     </h2>
 
     <div id="explore-status" class="explore-status" role="status" aria-live="polite">Loading opportunities...</div>
+    <div class="explore-pagination explore-controls" id="explore-top-controls" hidden>
+      <label>Jobs per page <select id="explore-page-size"><option value="40">40</option><option value="60">60</option><option value="100" selected>100</option></select></label>
+      <div class="explore-control-group">
+        <button class="action-btn" id="explore-top-prev" type="button" aria-label="Previous page">Previous</button>
+        <label>Page <input id="explore-jump" type="number" min="1" value="1" aria-label="Jump to page"></label>
+        <button class="action-btn" id="explore-go" type="button">Go</button>
+        <span id="explore-page-total"></span>
+        <button class="action-btn" id="explore-top-next" type="button" aria-label="Next page">Next</button>
+      </div>
+    </div>
     <div class="jobs-grid" id="all-opportunities"></div>
     <div class="explore-pagination" id="explore-pagination" hidden>
       <button class="action-btn" id="explore-prev" type="button" disabled>Previous</button>
@@ -288,7 +303,7 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261115"></script>
+  <script src="script.js?v=20261229-2"></script>
 
   <script>
     function toggleProfileDropdown() { document.getElementById('profile-dropdown').classList.toggle('active'); }
@@ -300,7 +315,8 @@
       if (profileIcon && !profileIcon.contains(event.target) && !dropdown.contains(event.target)) { closeProfileDropdown(); }
     });
 
-    const PAGE_LIMIT = 40;
+    let pageLimit = 100;
+    let exploreTotal = 0;
     let exploreOffset = 0;
     let exploreLoading = false;
 
@@ -351,7 +367,7 @@
        [data.full_time, "Full-time"], [count, "On This Page"]].forEach(([number, label]) => {
         const stat = document.createElement("div");
         stat.className = "stat-card";
-        stat.append(textElement("div", "stat-number", number), textElement("div", "stat-label", label));
+        stat.append(textElement("div", "stat-number", Number(number || 0).toLocaleString()), textElement("div", "stat-label", label));
         stats.appendChild(stat);
       });
     }
@@ -364,23 +380,36 @@
       const pagination = document.getElementById("explore-pagination");
       const prev = document.getElementById("explore-prev");
       const next = document.getElementById("explore-next");
+      const topPrev = document.getElementById("explore-top-prev");
+      const topNext = document.getElementById("explore-top-next");
+      const pageSelect = document.getElementById("explore-page-size");
+      const jump = document.getElementById("explore-jump");
+      const go = document.getElementById("explore-go");
       status.textContent = "Loading opportunities...";
-      prev.disabled = next.disabled = true;
+      prev.disabled = next.disabled = topPrev.disabled = topNext.disabled = pageSelect.disabled = jump.disabled = go.disabled = true;
       try {
-        const response = await fetch("/opportunities/all?limit=" + PAGE_LIMIT + "&offset=" + offset);
+        const response = await fetch("/opportunities/all?limit=" + pageLimit + "&offset=" + offset);
         if (!response.ok) throw new Error("Unable to load opportunities (HTTP " + response.status + ")");
         const data = await response.json();
         if (!Array.isArray(data.opportunities) || !Number.isInteger(data.total)) throw new Error("Unexpected opportunity response");
         const jobs = data.opportunities;
         exploreOffset = offset;
+        exploreTotal = data.total;
         container.replaceChildren(...jobs.map(renderExploreCard));
         renderExploreStats(data, jobs.length);
-        status.textContent = jobs.length ? "Showing " + (offset + 1) + "–" + (offset + jobs.length) + " of " + data.total + " opportunities" :
+        status.textContent = jobs.length ? "Showing " + (offset + 1).toLocaleString() + "–" + (offset + jobs.length).toLocaleString() + " of " + data.total.toLocaleString() + " opportunities" :
           (data.total === 0 ? "No opportunities are available yet. Please check back later." : "No opportunities on this page.");
-        pagination.hidden = data.total <= PAGE_LIMIT && offset === 0;
-        document.getElementById("explore-page-label").textContent = "Page " + (Math.floor(offset / PAGE_LIMIT) + 1);
-        prev.disabled = offset === 0;
-        next.disabled = !data.has_more;
+        pagination.hidden = data.total <= pageLimit && offset === 0;
+        document.getElementById("explore-top-controls").hidden = data.total === 0;
+        const totalPages = Math.max(1, Math.ceil(data.total / pageLimit));
+        const currentPage = Math.floor(offset / pageLimit) + 1;
+        document.getElementById("explore-page-label").textContent = "Page " + currentPage + " of " + totalPages.toLocaleString();
+        document.getElementById("explore-page-total").textContent = "of " + totalPages.toLocaleString();
+        jump.max = totalPages;
+        jump.value = currentPage;
+        prev.disabled = topPrev.disabled = offset === 0;
+        next.disabled = topNext.disabled = !data.has_more;
+        pageSelect.disabled = jump.disabled = go.disabled = false;
         applySavedButtonStates();
       } catch (err) {
         console.error(err);
@@ -390,6 +419,7 @@
         retry.addEventListener("click", () => loadAllOpportunities(offset));
         status.appendChild(retry);
         pagination.hidden = true;
+        pageSelect.disabled = jump.disabled = go.disabled = false;
       } finally {
         exploreLoading = false;
         hideCenterLoader();
@@ -399,8 +429,24 @@
     document.addEventListener("DOMContentLoaded", () => {
       const fullName = localStorage.getItem("full_name") || "User";
       document.getElementById('profile-initials').textContent = fullName.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
-      document.getElementById('explore-prev').addEventListener('click', () => loadAllOpportunities(Math.max(0, exploreOffset - PAGE_LIMIT)));
-      document.getElementById('explore-next').addEventListener('click', () => loadAllOpportunities(exploreOffset + PAGE_LIMIT));
+      function navigate(offset) {
+        if (exploreLoading) return;
+        loadAllOpportunities(offset);
+        document.querySelector(".section-title").scrollIntoView({block: "start", behavior: "smooth"});
+      }
+      ["explore-prev","explore-top-prev"].forEach(id => document.getElementById(id).addEventListener("click", () => navigate(Math.max(0, exploreOffset - pageLimit))));
+      ["explore-next","explore-top-next"].forEach(id => document.getElementById(id).addEventListener("click", () => navigate(exploreOffset + pageLimit)));
+      document.getElementById("explore-page-size").addEventListener("change", e => {
+        pageLimit = Number(e.target.value);
+        navigate(0);
+      });
+      function jumpPage() {
+        const value = Number(document.getElementById("explore-jump").value);
+        const max = Math.max(1, Math.ceil(exploreTotal / pageLimit));
+        if (Number.isInteger(value) && value >= 1 && value <= max) navigate((value - 1) * pageLimit);
+      }
+      document.getElementById("explore-go").addEventListener("click", jumpPage);
+      document.getElementById("explore-jump").addEventListener("keydown", e => { if(e.key === "Enter") jumpPage(); });
       loadAllOpportunities();
     });
   </script>
