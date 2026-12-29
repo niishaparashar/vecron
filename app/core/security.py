@@ -1,24 +1,30 @@
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
+from fastapi import HTTPException
 from jose import jwt, JWTError
 
-SECRET_KEY = "VECRON_SUPER_SECRET_KEY_CHANGE_LATER"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 
+def signing_key():
+    key = os.getenv("JWT_SECRET_KEY", "")
+    if len(key) < 32:
+        raise HTTPException(503, "Sign-in is not configured.")
+    return key
+
+
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
-    expire = datetime.utcnow() + (
+    expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(to_encode, signing_key(), algorithm=ALGORITHM)
 
 
 def decode_access_token(token: str):
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload
+        return jwt.decode(token, signing_key(), algorithms=[ALGORITHM])
     except JWTError:
         return None
-

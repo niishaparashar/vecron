@@ -5,9 +5,11 @@ from passlib.context import CryptContext
 import re
 import os
 import json
+import secrets
 from datetime import datetime
 from app.database import get_db
 from app.schemas import RegisterSchema, LoginSchema, ProfileSchema
+from app.core.security import signing_key
 from authlib.integrations.starlette_client import OAuth
 
 router= APIRouter(prefix="/auth", tags=["Auth"])
@@ -67,6 +69,7 @@ def verify_password(password:str, hashed:str)-> bool:
 #-------------REGISTER-----------------------
 @router.post("/register")
 def register(user: RegisterSchema):
+    signing_key()
     email = _normalize_email(user.email)
     full_name = user.full_name.strip()
     password = user.password
@@ -106,7 +109,7 @@ def register(user: RegisterSchema):
 
     from app.core.security import create_access_token
     access_token = create_access_token(
-        data={"sub": str(user_id)}
+        data={"sub": str(user_id), "version": 0}
     )
 
     return {
@@ -120,6 +123,7 @@ def register(user: RegisterSchema):
 #------------------LOGIN------------------------
 @router.post("/login")
 def login(user: LoginSchema):
+    signing_key()
     email = _normalize_email(user.email)
     password = user.password
 
@@ -131,7 +135,7 @@ def login(user: LoginSchema):
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT user_id, password_hash, full_name, email, is_admin, profile_completed
+        SELECT user_id, password_hash, full_name, email, is_admin, profile_completed, auth_version
         FROM users
         WHERE LOWER(email)=?
     """, (email,))
@@ -142,15 +146,15 @@ def login(user: LoginSchema):
     if not row:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    user_id, password_hash, full_name, email, is_admin, profile_completed = row
+    user_id, password_hash, full_name, email, is_admin, profile_completed, auth_version = row
 
-    if not verify_password(password, password_hash):
+    if password == "OAUTH_USER_PLACEHOLDER_PASS" or not verify_password(password, password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     from app.core.security import create_access_token
 
     access_token = create_access_token(
-        data={"sub": str(user_id)}
+        data={"sub": str(user_id), "version": auth_version}
     )
 
     return {
@@ -252,52 +256,30 @@ def get_my_profile(user_id: int):
 
     return dict(row)
 
-@router.post("/reset-admin")
-def reset_admin(secret: str, new_password: str):
-
-    # Change this secret to something random
-    if secret != "VECRON_RESET_2026":
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    conn = get_db()
-    cursor = conn.cursor()
-
-    hashed = hash_password(new_password)
-
-    cursor.execute("""
-        UPDATE users
-        SET password_hash = ?, is_admin = 1
-        WHERE LOWER(email) = ?
-    """, (hashed, ADMIN_EMAIL))
-
-    conn.commit()
-    conn.close()
-
-    return {"message": "Admin password reset"}
-
-
 #------------------OAUTH HELPERS & ROUTERS------------------------
 
 def handle_oauth_user(email: str, full_name: str):
+    signing_key()
     email = email.lower().strip()
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT user_id, full_name, is_admin, profile_completed FROM users WHERE email=?", (email,))
+    cursor.execute("SELECT user_id, full_name, is_admin, profile_completed, auth_version FROM users WHERE email=?", (email,))
     row = cursor.fetchone()
 
     profile_completed = 0
     is_admin = 0
+    auth_version = 0
 
     if row:
-        user_id, existing_name, is_admin, profile_completed = row
+        user_id, existing_name, is_admin, profile_completed, auth_version = row
         # If OAuth provides a name but we don't have it, update it
         if not existing_name and full_name:
             cursor.execute("UPDATE users SET full_name=? WHERE user_id=?", (full_name, user_id))
             conn.commit()
     else:
         # Create a new user with placeholder password hash
-        hashed_pw = hash_password("OAUTH_USER_PLACEHOLDER_PASS")
+        hashed_pw = hash_password(secrets.token_urlsafe(48))
         cursor.execute("""
             INSERT INTO users (full_name, email, password_hash, is_admin, profile_completed, joined_on)
             VALUES (?, ?, ?, 0, 0, ?)
@@ -310,7 +292,7 @@ def handle_oauth_user(email: str, full_name: str):
     conn.close()
 
     from app.core.security import create_access_token
-    access_token = create_access_token(data={"sub": str(user_id)})
+    access_token = create_access_token(data={"sub": str(user_id), "version": auth_version})
 
     payload = {
         "access_token": access_token,

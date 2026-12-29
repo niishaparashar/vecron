@@ -14,7 +14,20 @@ def get_current_user(
     if payload is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     
-    return int(payload["sub"])
+    try:
+        user_id, version = int(payload["sub"]), int(payload.get("version", -1))
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT auth_version FROM users WHERE user_id=?", (user_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    if not row or row["auth_version"] != version:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return user_id
 
 def get_current_admin(
         user_id: int = Depends(get_current_user)
