@@ -29,6 +29,13 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     return user_id
 
+def require_profile_owner(requested_user_id: int | None, authenticated_user_id: int) -> int:
+    """Legacy client IDs are assertions, never an authorization credential."""
+    if requested_user_id is not None and requested_user_id != authenticated_user_id:
+        raise HTTPException(status_code=403, detail="Not authorized to access this profile")
+    return authenticated_user_id
+
+
 def get_current_admin(
         user_id: int = Depends(get_current_user)
 ):

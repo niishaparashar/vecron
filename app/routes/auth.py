@@ -8,7 +8,8 @@ import json
 import secrets
 from datetime import datetime
 from app.database import get_db
-from app.schemas import RegisterSchema, LoginSchema, ProfileSchema
+from app.schemas import RegisterSchema, LoginSchema, ProfileSchema, ProfileUpdateSchema
+from app.core.deps import get_current_user, require_profile_owner
 from app.core.security import signing_key
 from authlib.integrations.starlette_client import OAuth
 
@@ -170,91 +171,88 @@ def login(user: LoginSchema):
 
 #-----------------COMPLETE PROFILE-----------------------
 @router.post("/complete-profile")
-def complete_profile(data: ProfileSchema):
+def complete_profile(data: ProfileSchema, current_user_id: int = Depends(get_current_user)):
+    owner_id = require_profile_owner(data.user_id, current_user_id)
     conn = get_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        UPDATE users
-        SET experience_level=?, preferred_category=?, skills=?, preferred_location=?, preferred_workplace=?,
-        profile_completed =1
-        WHERE user_id=?
-    """, (
-        data.experience_level,
-        data.preferred_category,
-        data.skills,
-        data.preferred_location,
-        data.preferred_workplace,
-        data.user_id
-    )
-    )
-    conn.commit()
-    conn.close()
-
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE users
+            SET experience_level=?, preferred_category=?, skills=?, preferred_location=?, preferred_workplace=?,
+            profile_completed =1
+            WHERE user_id=?
+        """, (
+            data.experience_level,
+            data.preferred_category,
+            data.skills,
+            data.preferred_location,
+            data.preferred_workplace,
+            owner_id
+        ))
+        conn.commit()
+    finally:
+        conn.close()
     return {"message": "profile updated"}
 
+
 @router.put("/update-profile")
-def update_profile(payload: dict):
-    user_id = payload.get("user_id")
-
-    if not user_id:
-        raise HTTPException(status_code=400, detail="User ID required")
-
+def update_profile(data: ProfileUpdateSchema, current_user_id: int = Depends(get_current_user)):
+    owner_id = require_profile_owner(data.user_id, current_user_id)
     conn = get_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        UPDATE users
-        SET
-            experience_level = COALESCE(?, experience_level),
-            preferred_category = COALESCE(?, preferred_category),
-            skills = COALESCE(?, skills),
-            preferred_location = COALESCE(?, preferred_location),
-            preferred_workplace = COALESCE(?, preferred_workplace),
-            preferred_employment_type = COALESCE(?, preferred_employment_type)
-        WHERE user_id = ?
-    """, (
-        payload.get("experience_level"),
-        payload.get("preferred_category"),
-        payload.get("skills"),
-        payload.get("preferred_location"),
-        payload.get("preferred_workplace"),
-        payload.get("preferred_employment_type"),
-        user_id
-    ))
-
-    conn.commit()
-    conn.close()
-
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE users
+            SET
+                experience_level = COALESCE(?, experience_level),
+                preferred_category = COALESCE(?, preferred_category),
+                skills = COALESCE(?, skills),
+                preferred_location = COALESCE(?, preferred_location),
+                preferred_workplace = COALESCE(?, preferred_workplace),
+                preferred_employment_type = COALESCE(?, preferred_employment_type)
+            WHERE user_id = ?
+        """, (
+            data.experience_level,
+            data.preferred_category,
+            data.skills,
+            data.preferred_location,
+            data.preferred_workplace,
+            data.preferred_employment_type,
+            owner_id
+        ))
+        conn.commit()
+    finally:
+        conn.close()
     return {"message": "Profile updated successfully"}
+
 
 #----------view ur profile------------
 @router.get("/me/{user_id}")
-def get_my_profile(user_id: int):
+def get_my_profile(user_id: int, current_user_id: int = Depends(get_current_user)):
+    owner_id = require_profile_owner(user_id, current_user_id)
     conn = get_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT
-            full_name,
-            email,
-            experience_level,
-            skills,
-            preferred_category,
-            preferred_workplace,
-            preferred_employment_type,
-            preferred_location
-        FROM users
-        WHERE user_id = ?
-    """, (user_id,))
-
-    row = cursor.fetchone()
-    conn.close()
-
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT
+                full_name,
+                email,
+                experience_level,
+                skills,
+                preferred_category,
+                preferred_workplace,
+                preferred_employment_type,
+                preferred_location
+            FROM users
+            WHERE user_id = ?
+        """, (owner_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
     if not row:
         raise HTTPException(status_code=404, detail="User not found")
-
     return dict(row)
+
 
 #------------------OAUTH HELPERS & ROUTERS------------------------
 

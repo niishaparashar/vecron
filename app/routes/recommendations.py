@@ -1,11 +1,13 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from recommender.hybrid import recommend_jobs_hybrid
 from app.database import get_db
+from app.core.deps import get_current_user, require_profile_owner
 
 router = APIRouter()
 
 @router.get("/recommend/{user_id}")
-def get_recommendations(user_id: int, top_n: int = 5):
+def get_recommendations(user_id: int, top_n: int = 5, current_user_id: int = Depends(get_current_user)):
+    user_id = require_profile_owner(user_id, current_user_id)
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT is_admin FROM users WHERE user_id = ?", (user_id,))

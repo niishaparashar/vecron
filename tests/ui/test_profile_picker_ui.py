@@ -24,8 +24,11 @@ class ProfilePickerTests(unittest.TestCase):
                 profile = {"full_name":"Test User", "email":"test@example.com", "experience_level":"Beginner",
                            "skills":"Python, Legacy Skill", "preferred_location":"uk", "preferred_workplace":"Hybrid"}
                 updates = []
+                auth_headers = []
                 def handle(route):
                     url = urlparse(route.request.url).path
+                    if url.startswith("/auth/me/") or url in ("/auth/update-profile", "/auth/complete-profile") or url.startswith("/recommend/"):
+                        auth_headers.append(route.request.headers.get("authorization"))
                     if url == "/auth/me/1":
                         return route.fulfill(json=profile)
                     if url in ("/auth/update-profile", "/auth/complete-profile"):
@@ -79,6 +82,8 @@ class ProfilePickerTests(unittest.TestCase):
                 page.wait_for_url("**/dashboard.html")
                 self.assertEqual(updates[-1]["skills"], "AutoCAD")
                 self.assertEqual(updates[-1]["preferred_location"], "Liechtenstein")
+                self.assertTrue(auth_headers)
+                self.assertTrue(all(header == "Bearer test" for header in auth_headers))
                 self.assertEqual(errors, [])
             finally:
                 browser.close()
