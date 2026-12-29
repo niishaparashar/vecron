@@ -3,7 +3,9 @@ name: Vecron admin dashboard tests
 on:
   pull_request:
     paths:
-      - 'frontend/admin.html'
+      - 'frontend/*.html'
+      - 'frontend/script.js'
+      - 'frontend/js/profile-catalog.js'
       - 'frontend/index.html'
       - 'frontend/js/password-reset.js'
       - 'frontend/js/api.js'

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Vekron | Skills & Interests</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261229-3">
   <style>
     :root {
       --bg-dark: #0f1419;
@@ -180,21 +180,12 @@
     <h2 style="text-align: center; margin-bottom: 5px;">Skills & Interests</h2>
     <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px;">Personalize your engine's output</p>
 
-    <label><strong>Your Skills</strong></label>
+    <label for="onboarding-skill-search"><strong>Your Skills</strong></label>
     <small>Select skills you have or want to develop</small>
-    <div class="pill-group" id="skills-group">
-        <div class="pill" onclick="togglePill(this)">Python</div>
-        <div class="pill" onclick="togglePill(this)">JavaScript</div>
-        <div class="pill" onclick="togglePill(this)">React</div>
-        <div class="pill" onclick="togglePill(this)">Node.js</div>
-        <div class="pill" onclick="togglePill(this)">TypeScript</div>
-        <div class="pill" onclick="togglePill(this)">Java</div>
-        <div class="pill" onclick="togglePill(this)">SQL</div>
-        <div class="pill" onclick="togglePill(this)">AWS</div>
-        <div class="pill" onclick="togglePill(this)">Machine Learning</div>
-        <div class="pill" onclick="togglePill(this)">UI/UX Design</div>
-        <div class="pill" onclick="togglePill(this)">Git</div>
-        <div class="pill" onclick="togglePill(this)">Communication</div>
+    <div class="skill-picker">
+      <input id="onboarding-skill-search" type="search" placeholder="Search 650+ skills" autocomplete="off">
+      <div id="onboarding-skill-options" class="skill-options"></div>
+      <div id="onboarding-selected-skills" class="selected-skills" aria-live="polite"></div>
     </div>
 
     <label style="display:block; margin-top: 30px;"><strong>What are you looking for?</strong></label>
@@ -216,7 +207,8 @@
   </div>
 
   <script src="js/api.js"></script>
-  <script src="script.js"></script>
+  <script src="js/profile-catalog.js?v=20261229-3"></script>
+  <script src="script.js?v=20261229-3"></script>
 
   <script>
     const selectedSkills = new Set();
@@ -227,13 +219,8 @@
       const text = pill.textContent.trim();
       
       if (pill.classList.contains("selected")) {
-        if (pill.parentElement.id === "skills-group") {
-          selectedSkills.add(text);
-        } else {
-          selectedInterests.add(text);
-        }
+        selectedInterests.add(text);
       } else {
-        selectedSkills.delete(text);
         selectedInterests.delete(text);
       }
     }
@@ -275,6 +262,9 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+      setupSkillPicker(document.getElementById("onboarding-skill-search"),
+        document.getElementById("onboarding-skill-options"),
+        document.getElementById("onboarding-selected-skills"), selectedSkills);
       const fullName = localStorage.getItem("full_name") || "User";
       document.getElementById('profile-initials').textContent = fullName.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
     });

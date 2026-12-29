@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Vekron | Complete Your Profile</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261229-3">
   <style>
     :root {
       --bg-dark: #0f1419;
@@ -198,8 +198,8 @@
       <div class="pill" onclick="selectPill(this, 'experience')">Advanced</div>
     </div>
 
-    <label><strong>Preferred Location</strong></label>
-    <input type="text" id="location" placeholder="e.g. Bangalore, Remote">
+    <label for="location"><strong>Preferred Location</strong></label>
+    <input type="text" id="location" placeholder="Search countries or enter a city">
 
     <label><strong>Preferred Workplace</strong></label>
     <div class="pill-group">
@@ -213,7 +213,8 @@
   </div>
 
   <script src="js/api.js"></script>
-  <script src="script.js"></script>
+  <script src="js/profile-catalog.js?v=20261229-3"></script>
+  <script src="script.js?v=20261229-3"></script>
 
   <script>
     const selected = {
@@ -233,7 +234,7 @@
       const tempProfile = {
         experience_level: selected.experience || "Beginner",
         preferred_category: selected.field || "General",
-        preferred_location: document.getElementById("location")?.value || "Anywhere",
+        preferred_location: profileLocationValue(document.getElementById("location").value),
         preferred_workplace: selected.workplace || "Remote"
       };
       localStorage.setItem("temp_profile", JSON.stringify(tempProfile));
@@ -241,6 +242,7 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+      setupCountryPicker(document.getElementById("location"));
       // Set initials logic from dashboard
       const fullName = localStorage.getItem("full_name") || "User";
       document.getElementById('profile-initials').textContent = fullName.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);

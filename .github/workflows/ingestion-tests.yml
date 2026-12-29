@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'app/**'
+      - 'recommender/**'
       - 'db/create_tables.py'
       - 'scripts/**'
       - 'tests/**'

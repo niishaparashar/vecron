@@ -3,6 +3,8 @@ from app.database import get_db
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import os
+import re
+import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
@@ -52,6 +54,37 @@ def build_vectorizer(job_skills):
     job_tfidf = vectorizer.fit_transform(job_skills)
     return vectorizer, job_tfidf
 
+# Country choices can appear as a whole location or as one component of
+# a provider's multi-location string. Keep legacy city preferences usable.
+LOCATION_ALIASES = {
+    "uk": "united kingdom", "u.k.": "united kingdom",
+    "great britain": "united kingdom", "britain": "united kingdom",
+    "usa": "united states", "us": "united states", "u.s.": "united states",
+    "u.s.a.": "united states", "united states of america": "united states",
+    "uae": "united arab emirates", "u.a.e.": "united arab emirates",
+    "czech republic": "czechia", "turkey": "turkiye",
+}
+
+
+def normalize_location(value):
+    key = "".join(c for c in unicodedata.normalize("NFD", str(value).strip().casefold())
+                  if not unicodedata.combining(c))
+    return LOCATION_ALIASES.get(key, key)
+
+
+def location_matches(preference, location):
+    wanted = normalize_location(preference)
+    if not wanted or wanted == "anywhere":
+        return True
+    if pd.isna(location):
+        return False
+    if wanted == normalize_location(location):
+        return True
+    # Do not use substring matching: India must not match Indiana, for example.
+    return any(wanted == normalize_location(part)
+               for part in re.split(r"[,;|/()]", str(location)))
+
+
 def recommend_jobs_for_user(user_id, top_n=5):
     users, jobs = load_data()
     
@@ -87,8 +120,7 @@ def recommend_jobs_for_user(user_id, top_n=5):
     )
     if preferred_location and preferred_location.casefold() != "anywhere":
         filtered_jobs = filtered_jobs[
-            filtered_jobs["location"].fillna("").str.strip().str.casefold()
-            == preferred_location.casefold()
+            filtered_jobs["location"].map(lambda location: location_matches(preferred_location, location))
         ]
 
     if filtered_jobs.empty:
