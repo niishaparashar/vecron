@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vekron | Saved Jobs</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261229-2">
   <style>
     body { background: #0f1419; color: #e4e6eb; }
     .header { background: #1a1f2e; padding: 20px 60px; display: flex; align-items: center; border-bottom: 1px solid #2a3142; }
@@ -61,7 +61,7 @@
 
   <main class="container">
     <h1 class="welcome">Saved Jobs</h1>
-    <p class="subtitle">Keep track of opportunities you want to revisit.</p>
+    <p class="subtitle">Keep track of opportunities you want to revisit. Click Saved again to remove a job.</p>
     <h2 class="section-title"> Your Saved Opportunities</h2>
     <div class="jobs-grid" id="saved-jobs">
       <p class="empty-state">Loading saved jobs...</p>
@@ -96,7 +96,7 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261115"></script>
+  <script src="script.js?v=20261229-2"></script>
   <script>
     function toggleProfileDropdown() { document.getElementById("profile-dropdown").classList.toggle("active"); }
     function closeProfileDropdown() { document.getElementById("profile-dropdown").classList.remove("active"); }
