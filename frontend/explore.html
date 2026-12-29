@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vekron | Explore Opportunities</title>
-  <link rel="stylesheet" href="style.css?v=20261229-2">
+  <link rel="stylesheet" href="style.css?v=20261229-3">
   <style>
     body { 
       background: #0f1419; 
@@ -303,7 +303,8 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261229-2"></script>
+  <script src="js/profile-catalog.js?v=20261229-3"></script>
+  <script src="script.js?v=20261229-3"></script>
 
   <script>
     function toggleProfileDropdown() { document.getElementById('profile-dropdown').classList.toggle('active'); }
@@ -484,6 +485,7 @@
       <div id="pv-skills" class="skill-chips"></div>
     </div>
 
+    <div class="profile-row"><span class="label">Preferred Location</span><span id="pv-location" class="value">Anywhere</span></div>
     <button class="primary-btn" onclick="enableEdit()">Update</button>
   </div>
 
@@ -497,8 +499,15 @@
       <option>Advanced</option>
     </select>
 
-    <label>Skills</label>
-    <input id="skills" placeholder="Python, React, ML">
+    <label for="skill-search">Skills</label>
+    <div class="skill-picker">
+      <input id="skill-search" type="search" placeholder="Search 650+ skills" autocomplete="off">
+      <div id="skill-options" class="skill-options"></div>
+      <div id="selected-skills" class="selected-skills" aria-live="polite"></div>
+    </div>
+
+    <label for="preferred_location">Preferred Location</label>
+    <input id="preferred_location" type="text" placeholder="Search countries or enter a city">
 
     <label>Preferred Workplace</label>
     <select id="preferred_workplace">

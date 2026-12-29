@@ -580,44 +580,8 @@ async function loginUser(event) {
 
 // ================= PROFILE =================
 
-const PROFILE_SKILLS = [
-  "Python", "JavaScript", "TypeScript", "Java", "C++", "C#",
-  "HTML", "CSS", "React", "Angular", "Vue.js", "Node.js",
-  "SQL", "PostgreSQL", "MongoDB", "Git", "Docker", "AWS",
-  "Machine Learning", "Data Analysis", "Pandas", "Power BI",
-  "UI/UX Design", "Figma", "Communication", "Project Management"
-];
-let selectedProfileSkills = new Set();
-
-function renderProfileSkillPicker(filter = "") {
-  const options = document.getElementById("skill-options");
-  const selected = document.getElementById("selected-skills");
-  if (!options || !selected) return;
-
-  const normalizedFilter = filter.trim().toLowerCase();
-  options.innerHTML = PROFILE_SKILLS
-    .filter(skill => !selectedProfileSkills.has(skill))
-    .filter(skill => !normalizedFilter || skill.toLowerCase().includes(normalizedFilter))
-    .map(skill => `<button type="button" class="skill-option" data-skill="${skill}">${skill}</button>`)
-    .join("");
-
-  selected.innerHTML = Array.from(selectedProfileSkills)
-    .map(skill => `<button type="button" class="selected-skill" data-skill="${skill}" aria-label="Remove ${skill}">${skill} ×</button>`)
-    .join("");
-
-  options.querySelectorAll("[data-skill]").forEach(button => {
-    button.addEventListener("click", () => {
-      selectedProfileSkills.add(button.dataset.skill);
-      renderProfileSkillPicker(document.getElementById("skill-search").value);
-    });
-  });
-  selected.querySelectorAll("[data-skill]").forEach(button => {
-    button.addEventListener("click", () => {
-      selectedProfileSkills.delete(button.dataset.skill);
-      renderProfileSkillPicker(document.getElementById("skill-search").value);
-    });
-  });
-}
+const selectedProfileSkills = new Set();
+let refreshProfileSkillPicker = null;
 
 async function loadProfile() {
 
@@ -633,20 +597,24 @@ async function loadProfile() {
     document.getElementById("pv-exp").textContent = data.experience_level || "-";
     document.getElementById("pv-location").textContent = data.preferred_location || "Anywhere";
 
-    document.getElementById("pv-skills").innerHTML =
-      (data.skills || "")
-        .split(",")
-        .map(s => `<span class="tag">${s.trim()}</span>`)
-        .join("");
+    const skills = (data.skills || "").split(",").map(skill => skill.trim()).filter(Boolean);
+    document.getElementById("pv-skills").replaceChildren(...skills.map(skill => {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = skill;
+      return tag;
+    }));
 
     // Edit mode
     document.getElementById("experience_level").value =
       data.experience_level || "Beginner";
 
-    selectedProfileSkills = new Set(
-      (data.skills || "").split(",").map(skill => skill.trim()).filter(Boolean)
-    );
-    renderProfileSkillPicker();
+    selectedProfileSkills.clear();
+    skills.forEach(skill => {
+      if (![...selectedProfileSkills].some(s => profileSearchKey(s) === profileSearchKey(skill))) selectedProfileSkills.add(skill);
+    });
+    document.getElementById("skill-search").value = "";
+    refreshProfileSkillPicker?.();
     document.getElementById("preferred_location").value =
       data.preferred_location || "";
 
@@ -656,7 +624,9 @@ async function loadProfile() {
   } catch (err) {
     console.error("Profile error:", err);
     alert("Failed to load profile");
+    return false;
   }
+  return true;
 }
 
 // ================= UPDATE PROFILE =================
@@ -667,10 +637,10 @@ async function saveProfile() {
 
   const payload = {
     user_id: getUserId(),
-    experience_level: experience_level.value,
+    experience_level: document.getElementById("experience_level").value,
     skills: Array.from(selectedProfileSkills).join(", "),
-    preferred_location: preferred_location.value.trim() || "Anywhere",
-    preferred_workplace: preferred_workplace.value
+    preferred_location: profileLocationValue(document.getElementById("preferred_location").value),
+    preferred_workplace: document.getElementById("preferred_workplace").value
   };
 
   try {
@@ -688,8 +658,8 @@ async function saveProfile() {
 
     alert("Profile updated!");
 
-    loadProfile();
-    loadRecommendations();
+    await loadProfile();
+    if (document.getElementById("recommendations")) loadRecommendations();
 
     disableEdit();
 
@@ -697,13 +667,6 @@ async function saveProfile() {
     alert("Profile update failed");
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    const skillSearch = document.getElementById("skill-search");
-    if (skillSearch) {
-      skillSearch.addEventListener("input", () => renderProfileSkillPicker(skillSearch.value));
-      renderProfileSkillPicker();
-    }
-  });
 }
 
 // ================= RECOMMENDATIONS =================
@@ -841,7 +804,7 @@ async function logInteraction(id, type) {
 
 // ================= UI =================
 
-function openProfile() {
+async function openProfile() {
 
   document.getElementById("profile-drawer").classList.remove("hidden");
   document.getElementById("profile-overlay").classList.remove("hidden");
@@ -849,7 +812,10 @@ function openProfile() {
   document.getElementById("profile-edit").classList.add("hidden");
   document.getElementById("profile-view").classList.remove("hidden");
 
-  loadProfile();
+  const update = document.querySelector("#profile-view .primary-btn");
+  if (update) update.disabled = true;
+  const loaded = await loadProfile();
+  if (update) update.disabled = !loaded;
 }
 
 function closeProfile() {
@@ -964,5 +930,14 @@ document.addEventListener("DOMContentLoaded", () => {
   ensureOpportunityModal();
   updateHeader();
   updateNavigation();
+  if (document.getElementById("skill-search")) {
+    refreshProfileSkillPicker = setupSkillPicker(
+      document.getElementById("skill-search"),
+      document.getElementById("skill-options"),
+      document.getElementById("selected-skills"),
+      selectedProfileSkills
+    );
+  }
+  if (document.getElementById("preferred_location")) setupCountryPicker(document.getElementById("preferred_location"));
 
 });

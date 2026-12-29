@@ -17,7 +17,8 @@ ANALYTICS = {
 }
 MOCK = {
     "/admin/analytics": ANALYTICS,
-    "/admin/users": {"users": []},
+    "/admin/users": {"users": [{"user_id": 1, "full_name": "Test", "email": "test@example.com",
+                               "skills": "A <b>skill</b>", "preferred_location": "X <i>city</i>"}]},
     "/admin/ingestion-logs": {"latest": BATCH, "logs": [BATCH]},
 }
 
@@ -62,6 +63,8 @@ class AdminLayoutTests(unittest.TestCase):
                             "(elements) => elements.map(e => e.getBoundingClientRect().height)")
                         self.assertLess(max(heights), 230)
                         self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+                        self.assertEqual(page.locator("#users-table .skills-text").inner_text(), "A <b>skill</b>")
+                        self.assertEqual(page.locator("#users-table tbody b, #users-table tbody i").count(), 0)
                         self.assertEqual(errors, [])
                         page.close()
             finally:

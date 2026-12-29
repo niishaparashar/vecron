@@ -876,6 +876,12 @@ function statusBadge(status) {
 }
 
 let adminRefreshInProgress = false;
+function escapeAdminText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
 async function loadAdminData() {
   if (adminRefreshInProgress) return;
   adminRefreshInProgress = true;
@@ -929,7 +935,7 @@ async function loadAdminData() {
         <td>${log.received_count || 0}</td>
         <td>${log.inserted_count || 0}</td>
         <td>${log.updated_count || 0}</td>
-        <td><span class="error-text">${log.error_message || "-"}</span></td>
+        <td><span class="error-text">${escapeAdminText(log.error_message || "-")}</span></td>
       `;
       ingestionTbody.appendChild(tr);
     });
@@ -944,17 +950,17 @@ async function loadAdminData() {
 
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><strong>#${user.user_id}</strong></td>
+        <td><strong>#${escapeAdminText(user.user_id)}</strong></td>
         <td>
           <div class="user-info">
-            <div class="avatar-circle">${initials}</div>
-            <span class="user-name">${user.full_name || "New User"}</span>
+            <div class="avatar-circle">${escapeAdminText(initials)}</div>
+            <span class="user-name">${escapeAdminText(user.full_name || "New User")}</span>
           </div>
         </td>
-        <td>${user.email || "-"}</td>
-        <td><span class="badge">${user.experience_level || "Beginner"}</span></td>
-        <td><span class="skills-text">${user.skills || "-"}</span></td>
-        <td>${user.preferred_location || "Remote"}</td>
+        <td>${escapeAdminText(user.email || "-")}</td>
+        <td><span class="badge">${escapeAdminText(user.experience_level || "Beginner")}</span></td>
+        <td><span class="skills-text">${escapeAdminText(user.skills || "-")}</span></td>
+        <td>${escapeAdminText(user.preferred_location || "Remote")}</td>
         <td><span class="date-text">${user.joined_on ? new Date(user.joined_on).toLocaleString() : "-"}</span></td>
       `;
       tbody.appendChild(tr);

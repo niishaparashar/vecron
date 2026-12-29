@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Vekron | Dashboard</title>
-  <link rel="stylesheet" href="style.css?v=20261229-2">
+  <link rel="stylesheet" href="style.css?v=20261229-3">
   <style>
     body { 
       background: #0f1419; 
@@ -471,15 +471,15 @@
         <option>Advanced</option>
       </select>
 
-      <label>Skills</label>
+      <label for="skill-search">Skills</label>
       <div class="skill-picker" id="skill-picker">
-        <input id="skill-search" type="search" placeholder="Search and add skills">
+        <input id="skill-search" type="search" placeholder="Search 650+ skills" autocomplete="off">
         <div id="skill-options" class="skill-options"></div>
         <div id="selected-skills" class="selected-skills" aria-live="polite"></div>
       </div>
 
-      <label>Preferred Location</label>
-      <input id="preferred_location" type="text" placeholder="e.g. Bangalore, Hyderabad or Remote">
+      <label for="preferred_location">Preferred Location</label>
+      <input id="preferred_location" type="text" placeholder="Search countries or enter a city">
 
       <label>Preferred Workplace</label>
       <select id="preferred_workplace">
@@ -493,7 +493,8 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261229-2"></script>
+  <script src="js/profile-catalog.js?v=20261229-3"></script>
+  <script src="script.js?v=20261229-3"></script>
 
   <script>
     // Profile Dropdown Functions

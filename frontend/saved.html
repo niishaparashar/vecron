@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vekron | Saved Jobs</title>
-  <link rel="stylesheet" href="style.css?v=20261229-2">
+  <link rel="stylesheet" href="style.css?v=20261229-3">
   <style>
     body { background: #0f1419; color: #e4e6eb; }
     .header { background: #1a1f2e; padding: 20px 60px; display: flex; align-items: center; border-bottom: 1px solid #2a3142; }
@@ -85,10 +85,10 @@
     <div id="profile-edit" class="profile-section hidden">
       <label>Experience Level</label>
       <select id="experience_level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select>
-      <label>Skills</label>
-      <div class="skill-picker"><input id="skill-search" type="search" placeholder="Search and add skills"><div id="skill-options" class="skill-options"></div><div id="selected-skills" class="selected-skills"></div></div>
-      <label>Preferred Location</label>
-      <input id="preferred_location" type="text" placeholder="e.g. Bangalore, Hyderabad or Remote">
+      <label for="skill-search">Skills</label>
+      <div class="skill-picker"><input id="skill-search" type="search" placeholder="Search 650+ skills" autocomplete="off"><div id="skill-options" class="skill-options"></div><div id="selected-skills" class="selected-skills"></div></div>
+      <label for="preferred_location">Preferred Location</label>
+      <input id="preferred_location" type="text" placeholder="Search countries or enter a city">
       <label>Preferred Workplace</label>
       <select id="preferred_workplace"><option>Remote</option><option>Hybrid</option><option>Onsite</option></select>
       <button class="primary-btn" onclick="saveProfile()">Save Changes</button>
@@ -96,7 +96,8 @@
   </div>
 
   <script src="js/api.js?v=20261115"></script>
-  <script src="script.js?v=20261229-2"></script>
+  <script src="js/profile-catalog.js?v=20261229-3"></script>
+  <script src="script.js?v=20261229-3"></script>
   <script>
     function toggleProfileDropdown() { document.getElementById("profile-dropdown").classList.toggle("active"); }
     function closeProfileDropdown() { document.getElementById("profile-dropdown").classList.remove("active"); }
