@@ -11,12 +11,23 @@ class LoginSchema(BaseModel):
     password: str
 
 class ProfileSchema(BaseModel):
-    user_id:int
+    # Existing clients may send an ID; the JWT is authoritative.
+    user_id: int | None = Field(default=None, gt=0)
     experience_level:str
     preferred_category: str
     skills: str
     preferred_location :str
     preferred_workplace: str
+
+
+class ProfileUpdateSchema(BaseModel):
+    user_id: int | None = Field(default=None, gt=0)
+    experience_level: str | None = None
+    preferred_category: str | None = None
+    skills: str | None = None
+    preferred_location: str | None = None
+    preferred_workplace: str | None = None
+    preferred_employment_type: str | None = None
 
 
 class OpportunityInSchema(BaseModel):
