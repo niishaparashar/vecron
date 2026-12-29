@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from app.routes.auth import router as auth_router
+from app.routes.password_reset import router as password_reset_router
 from app.routes.recommendations import router as recommend_router
 from app.routes.interactions import router as interaction_router
 from app.routes.admin import router as admin_router
@@ -35,6 +36,7 @@ async def canonical_localhost_redirect(request: Request, call_next):
     return await call_next(request)
 
 app.include_router(auth_router)
+app.include_router(password_reset_router)
 app.include_router(recommend_router)
 app.include_router(interaction_router)
 app.include_router(admin_router)

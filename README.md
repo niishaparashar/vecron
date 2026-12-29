@@ -739,3 +739,19 @@ Vecron aims to:
 [⬆ Back to Top](#vecron-)
 
 </div>
+
+
+### Secure email password recovery
+
+Configure these **secret environment variables on Render before merging/deploying the recovery feature**. Do not commit values or send them in chat:
+
+- `JWT_SECRET_KEY`: a fresh random secret (at least 32 characters). The old exposed signing key is removed. Rotating this key signs out existing sessions.
+- `PASSWORD_RESET_SECRET`: a separate random secret (at least 32 characters).
+- `BREVO_API_KEY`: a Brevo transactional email API key.
+- `BREVO_SENDER_EMAIL`: a sender email registered and verified with Brevo. Complete any sending-domain requirements in Brevo before activation.
+
+Generate the first two independently locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Enter the values directly in the Render environment settings; never share them in a screenshot or commit.
+
+The app uses Brevo's HTTPS transactional email endpoint because free Render web services block normal SMTP ports. Request a code, enter the six-digit OTP, and choose a new 12–72 character password after verification. OTPs expire in ten minutes, allow five guesses, and are HMAC-protected in PostgreSQL. A verified code is replaced by a random one-time reset token that also expires after ten minutes. Limits are shared across workers using PostgreSQL; the public request response does not disclose whether an account exists. A successful reset invalidates prior authenticated tokens. No real email is sent by the test suite; verify delivery with an account you own after configuring the provider. Recovery is disabled until all four variables are configured.
+
+The legacy hardcoded admin-reset endpoint is removed. Existing OAuth-only accounts receive no known placeholder password on new registrations.

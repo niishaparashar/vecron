@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'frontend/admin.html'
+      - 'frontend/index.html'
+      - 'frontend/js/password-reset.js'
       - 'frontend/js/api.js'
       - 'frontend/style.css'
       - 'tests/ui/**'

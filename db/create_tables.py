@@ -94,6 +94,7 @@ def create_tables():
  """)
 
  _ensure_columns(conn, "users", {
+    "auth_version": "INTEGER NOT NULL DEFAULT 0",
     "is_admin": "INTEGER NOT NULL DEFAULT 0",
     "profile_completed": "INTEGER NOT NULL DEFAULT 0",
     "current_status": "TEXT",
@@ -114,6 +115,29 @@ def create_tables():
     "apply_url": "TEXT DEFAULT ''",
     "job_description": "TEXT DEFAULT ''",
  })
+
+ cursor.execute("""
+    CREATE TABLE IF NOT EXISTS password_reset_challenges (
+        user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+        code_digest TEXT,
+        expires_at TIMESTAMPTZ NOT NULL,
+        attempts_left INTEGER NOT NULL DEFAULT 5,
+        requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        token_digest TEXT,
+        token_expires_at TIMESTAMPTZ
+    )
+ """)
+ cursor.execute("""
+    CREATE TABLE IF NOT EXISTS password_reset_limits (
+        scope TEXT NOT NULL,
+        key_digest TEXT NOT NULL,
+        window_id BIGINT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        hits INTEGER NOT NULL,
+        PRIMARY KEY (scope, key_digest, window_id)
+    )
+ """)
+ cursor.execute("CREATE INDEX IF NOT EXISTS password_reset_limits_expiry_idx ON password_reset_limits(expires_at)")
 
  # Match the existing case-insensitive ingestion lookup without full scans.
  cursor.execute("""
