@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vekron | Explore Opportunities</title>
   <link rel="stylesheet" href="style.css">
   <style>
@@ -214,6 +215,23 @@
       background: #059669;
       box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
     }
+    .explore-status { margin: 0 60px 20px; color: #a1a9bd; line-height: 1.5; }
+    .explore-pagination { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px; margin: 0 20px 40px; }
+    .explore-pagination[hidden] { display: none; }
+    .explore-pagination button { color: #e4e6eb; background: #2a3142; }
+    .explore-pagination button:disabled { opacity: .45; cursor: not-allowed; }
+    .explore-status button { margin-left: 12px; }
+    @media (max-width: 680px) {
+      .header { padding: 16px; flex-wrap: wrap; gap: 12px; }
+      .logo-nav { flex-wrap: wrap; gap: 12px; }
+      .nav-btn { padding: 8px 12px; font-size: 13px; }
+      .welcome, .subtitle, .stats, .section-title, .jobs-grid, .explore-status { margin-left: 16px; margin-right: 16px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .jobs-grid { grid-template-columns: minmax(0, 1fr); }
+      .job-card { min-width: 0; overflow-wrap: anywhere; }
+      .meta, .actions { flex-wrap: wrap; }
+      .action-btn { margin-bottom: 6px; }
+    }
   </style>
 </head>
 <body>
@@ -252,7 +270,13 @@
       All Opportunities
     </h2>
 
+    <div id="explore-status" class="explore-status" role="status" aria-live="polite">Loading opportunities...</div>
     <div class="jobs-grid" id="all-opportunities"></div>
+    <div class="explore-pagination" id="explore-pagination" hidden>
+      <button class="action-btn" id="explore-prev" type="button" disabled>Previous</button>
+      <span id="explore-page-label"></span>
+      <button class="action-btn" id="explore-next" type="button" disabled>Next</button>
+    </div>
   </div>
 
   <div id="logout-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); align-items: center; justify-content: center; z-index: 1000;">
@@ -276,47 +300,98 @@
       if (profileIcon && !profileIcon.contains(event.target) && !dropdown.contains(event.target)) { closeProfileDropdown(); }
     });
 
-    async function loadAllOpportunities() {
+    const PAGE_LIMIT = 40;
+    let exploreOffset = 0;
+    let exploreLoading = false;
+
+    function textElement(tag, className, text) {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      return el;
+    }
+
+    function renderExploreCard(job) {
+      const card = document.createElement("div");
+      card.className = "job-card";
+      card.append(textElement("div", "job-title", job.title), textElement("span", "company", job.company_name));
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.append(textElement("span", "", "📍 " + (job.location || "Remote")), textElement("span", "", "🎓 " + (job.experience_level || "Any")));
+      card.appendChild(meta);
+      const tags = document.createElement("div");
+      tags.className = "tags";
+      (job.skills_required || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 4).forEach(skill => {
+        tags.appendChild(textElement("span", "tag", skill));
+      });
+      card.appendChild(tags);
+      card.appendChild(textElement("div", "posted", job.posted_on ? "Posted " + job.posted_on : "Posting date unavailable"));
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const buttons = document.createElement("div");
+      const id = job.opportunity_id;
+      [["View Details", "view-btn", () => openJobDetails(id)],
+       ["Save", "save-btn", () => saveJob(id)],
+       ["Apply", "apply-btn", () => applyForJob(id)]].forEach(([label, css, action]) => {
+        const button = textElement("button", "action-btn " + css, label);
+        button.type = "button";
+        if (css === "save-btn") button.dataset.saveJob = id;
+        button.addEventListener("click", action);
+        buttons.appendChild(button);
+      });
+      actions.appendChild(buttons);
+      card.appendChild(actions);
+      return card;
+    }
+
+    function renderExploreStats(data, count) {
+      const stats = document.getElementById("stats");
+      stats.replaceChildren();
+      [[data.total, "Total Opportunities"], [data.internships, "Internships"],
+       [data.full_time, "Full-time"], [count, "On This Page"]].forEach(([number, label]) => {
+        const stat = document.createElement("div");
+        stat.className = "stat-card";
+        stat.append(textElement("div", "stat-number", number), textElement("div", "stat-label", label));
+        stats.appendChild(stat);
+      });
+    }
+
+    async function loadAllOpportunities(offset = 0) {
+      if (exploreLoading) return;
+      exploreLoading = true;
+      const container = document.getElementById("all-opportunities");
+      const status = document.getElementById("explore-status");
+      const pagination = document.getElementById("explore-pagination");
+      const prev = document.getElementById("explore-prev");
+      const next = document.getElementById("explore-next");
+      status.textContent = "Loading opportunities...";
+      prev.disabled = next.disabled = true;
       try {
-        const data = await fetch("/opportunities/all").then(res => res.json());
-        const container = document.getElementById("all-opportunities");
-        container.innerHTML = "";
-        const jobs = data.opportunities || data || [];
-
-        document.getElementById("stats").innerHTML = `
-          <div class="stat-card"><div class="stat-number">${jobs.length}</div><div class="stat-label">Total Opportunities</div></div>
-          <div class="stat-card"><div class="stat-number">${Math.floor(jobs.length / 3)}</div><div class="stat-label">Internships</div></div>
-          <div class="stat-card"><div class="stat-number">${Math.floor(jobs.length / 2)}</div><div class="stat-label">Full-time</div></div>
-          <div class="stat-card"><div class="stat-number">100%</div><div class="stat-label">Fresh Listings</div></div>
-        `;
-
-        jobs.forEach(job => {
-          const card = document.createElement("div");
-          card.className = "job-card";
-          card.innerHTML = `
-            <div class="job-title">${job.title}</div>
-            <span class="company">${job.company_name}</span>
-            <div class="meta">
-              <span>📍 ${job.location || 'Remote'}</span>
-              <span>🎓 ${job.experience_level || 'Any'}</span>
-            </div>
-            <div class="tags">
-              ${job.skills_required ? job.skills_required.split(',').slice(0,4).map(s => `<span class="tag">${s.trim()}</span>`).join('') : ''}
-            </div>
-            <div class="posted">Posted recently</div>
-            <div class="actions">
-              <div>
-                <button class="action-btn view-btn" onclick="openJobDetails(${job.opportunity_id})">View Details</button>
-                <button class="action-btn save-btn" data-save-job="${job.opportunity_id}" onclick="saveJob(${job.opportunity_id})">Save</button>
-                <button class="action-btn apply-btn" onclick="applyForJob(${job.opportunity_id})">Apply</button>
-              </div>
-            </div>
-          `;
-          container.appendChild(card);
-        });
+        const response = await fetch("/opportunities/all?limit=" + PAGE_LIMIT + "&offset=" + offset);
+        if (!response.ok) throw new Error("Unable to load opportunities (HTTP " + response.status + ")");
+        const data = await response.json();
+        if (!Array.isArray(data.opportunities) || !Number.isInteger(data.total)) throw new Error("Unexpected opportunity response");
+        const jobs = data.opportunities;
+        exploreOffset = offset;
+        container.replaceChildren(...jobs.map(renderExploreCard));
+        renderExploreStats(data, jobs.length);
+        status.textContent = jobs.length ? "Showing " + (offset + 1) + "–" + (offset + jobs.length) + " of " + data.total + " opportunities" :
+          (data.total === 0 ? "No opportunities are available yet. Please check back later." : "No opportunities on this page.");
+        pagination.hidden = data.total <= PAGE_LIMIT && offset === 0;
+        document.getElementById("explore-page-label").textContent = "Page " + (Math.floor(offset / PAGE_LIMIT) + 1);
+        prev.disabled = offset === 0;
+        next.disabled = !data.has_more;
+        applySavedButtonStates();
       } catch (err) {
         console.error(err);
+        status.textContent = "Could not load opportunities. ";
+        const retry = textElement("button", "action-btn view-btn", "Retry");
+        retry.type = "button";
+        retry.addEventListener("click", () => loadAllOpportunities(offset));
+        status.appendChild(retry);
+        pagination.hidden = true;
       } finally {
+        exploreLoading = false;
         hideCenterLoader();
       }
     }
@@ -324,8 +399,9 @@
     document.addEventListener("DOMContentLoaded", () => {
       const fullName = localStorage.getItem("full_name") || "User";
       document.getElementById('profile-initials').textContent = fullName.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
+      document.getElementById('explore-prev').addEventListener('click', () => loadAllOpportunities(Math.max(0, exploreOffset - PAGE_LIMIT)));
+      document.getElementById('explore-next').addEventListener('click', () => loadAllOpportunities(exploreOffset + PAGE_LIMIT));
       loadAllOpportunities();
-      applySavedButtonStates();
     });
   </script>
   <!-- PROFILE OVERLAY -->

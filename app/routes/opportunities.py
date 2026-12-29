@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from app.database import get_db
 from urllib.parse import quote_plus, urlparse
 
@@ -63,58 +63,41 @@ def _has_column(cursor, col_name: str) -> bool:
     return any(row["column_name"] == col_name for row in cursor.fetchall())
 
 @router.get("/all")
-def get_all_opportunities():
+def get_all_opportunities(
+    limit: int = Query(40, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Return a bounded list of cards; descriptions and application URLs are fetched on demand."""
     conn = get_db()
-    cursor = conn.cursor()
-
-    has_career = _has_column(cursor, "career_page_url")
-    has_apply = _has_column(cursor, "apply_url")
-    has_description = _has_column(cursor, "job_description")
-
-    career_sql = "career_page_url" if has_career else "'' AS career_page_url"
-    apply_sql = "apply_url" if has_apply else "'' AS apply_url"
-    description_sql = "job_description" if has_description else "'' AS job_description"
-    
-    cursor.execute("""
-        SELECT 
-            opportunity_id,
-            title,
-            company_name,
-            location,
-            experience_level,
-            workplace_type,
-            skills_required,
-            department,
-            posted_on,
-            {career_sql},
-            {apply_sql},
-            {description_sql}
-        FROM opportunities 
-        ORDER BY posted_on DESC
-    """.format(
-        career_sql=career_sql,
-        apply_sql=apply_sql,
-        description_sql=description_sql,
-    ))
-    
-    rows = cursor.fetchall()
-    conn.close()
-
-    # Convert SQLite Row objects to dicts
-    opportunities = []
-    for row in rows:
-        item = dict(row)
-        item["career_page_url"] = _resolve_career_url(
-            item.get("company_name", ""),
-            item.get("career_page_url", ""),
-            item.get("apply_url", ""),
-        )
-        if not (item.get("job_description", "") or "").strip():
-            item["job_description"] = _fallback_job_description(item)
-
-        opportunities.append(item)
-    
-    return {"opportunities": opportunities}
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE lower(trim(employment_type)) IN ('intern', 'internship')) AS internships,
+                   count(*) FILTER (WHERE lower(trim(employment_type)) IN ('full-time', 'full time', 'full_time')) AS full_time
+            FROM opportunities
+        """)
+        counts = dict(cursor.fetchone())
+        cursor.execute("""
+            SELECT opportunity_id, title, company_name, location,
+                   experience_level, workplace_type, skills_required,
+                   department, posted_on
+            FROM opportunities
+            ORDER BY posted_on DESC NULLS LAST, opportunity_id DESC
+            LIMIT ? OFFSET ?
+        """, (limit, offset))
+        opportunities = [dict(row) for row in cursor.fetchall()]
+        return {
+            "opportunities": opportunities,
+            "total": counts["total"],
+            "internships": counts["internships"],
+            "full_time": counts["full_time"],
+            "limit": limit,
+            "offset": offset,
+            "has_more": offset + len(opportunities) < counts["total"],
+        }
+    finally:
+        conn.close()
 
 
 @router.get("/{opportunity_id}")
