@@ -1,0 +1,25 @@
+name: Vecron admin dashboard tests
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/admin.html'
+      - 'frontend/js/api.js'
+      - 'frontend/style.css'
+      - 'tests/ui/**'
+      - '.github/workflows/admin-ui-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m unittest discover -s tests/ui -v
